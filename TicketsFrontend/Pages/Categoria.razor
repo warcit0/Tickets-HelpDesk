@@ -1,0 +1,210 @@
+@page "/categoria"
+@inject CategoriaTicketService CategoriaService
+
+<PageTitle>Categorias</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1>Categorias</h1>
+        <p class="text-muted mb-0">Gestiona las categorias de tickets</p>
+    </div>
+    <button class="btn btn-primary" @onclick="MostrarFormulario">
+        + Nueva Categoria
+    </button>
+</div>
+
+@if (mensaje != null)
+{
+    <div class="alert @(esError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+        @mensaje
+        <button type="button" class="btn-close" @onclick="() => mensaje = null"></button>
+    </div>
+}
+
+@if (mostrarForm)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">
+            @(editandoId.HasValue ? "Editar Categoria" : "Nueva Categoria")
+        </div>
+        <div class="card-body">
+            <EditForm Model="formulario" OnValidSubmit="GuardarCategoria">
+                <div class="row align-items-end">
+                    <div class="col-md-8">
+                        <label class="form-label">Nombre de la categoria</label>
+                        <InputText @bind-Value="formulario.Nombre" class="form-control" placeholder="Ej: Hardware, Software, Red..." />
+                    </div>
+                    <div class="col-md-4 mt-2 mt-md-0">
+                        <button type="submit" class="btn btn-primary me-2" disabled="@guardando">
+                            @if (guardando)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                            }
+                            @(editandoId.HasValue ? "Actualizar" : "Crear")
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarFormulario">Cancelar</button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (cargando)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+    </div>
+}
+else if (!categorias.Any())
+{
+    <div class="text-center py-5">
+        <p class="text-muted fs-5">No hay categorias registradas.</p>
+        <button class="btn btn-primary" @onclick="MostrarFormulario">Crear primera categoria</button>
+    </div>
+}
+else
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Nombre</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cat in categorias)
+                        {
+                            <tr>
+                                <td>@cat.Id</td>
+                                <td>@cat.Nombre</td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarCategoria(cat)">
+                                        Editar
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarCategoria(cat.Id)">
+                                        Eliminar
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CategoriaTicket> categorias = new();
+    private CategoriaTicketDto formulario = new();
+    private bool cargando = true;
+    private bool guardando;
+    private bool mostrarForm;
+    private int? editandoId;
+    private string? mensaje;
+    private bool esError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCategorias();
+    }
+
+    private async Task CargarCategorias()
+    {
+        try
+        {
+            cargando = true;
+            categorias = await CategoriaService.ObtenerCategorias();
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error al cargar categorias: {ex.Message}", true);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void MostrarFormulario()
+    {
+        editandoId = null;
+        formulario = new CategoriaTicketDto();
+        mostrarForm = true;
+    }
+
+    private void CancelarFormulario()
+    {
+        mostrarForm = false;
+        editandoId = null;
+        formulario = new CategoriaTicketDto();
+    }
+
+    private void EditarCategoria(CategoriaTicket cat)
+    {
+        editandoId = cat.Id;
+        formulario = new CategoriaTicketDto { Nombre = cat.Nombre };
+        mostrarForm = true;
+    }
+
+    private async Task GuardarCategoria()
+    {
+        if (string.IsNullOrWhiteSpace(formulario.Nombre))
+        {
+            MostrarMensaje("El nombre es obligatorio.", true);
+            return;
+        }
+
+        guardando = true;
+        try
+        {
+            if (editandoId.HasValue)
+            {
+                await CategoriaService.ActualizarCategoria(editandoId.Value, formulario);
+                MostrarMensaje("Categoria actualizada correctamente.", false);
+            }
+            else
+            {
+                await CategoriaService.CrearCategoria(formulario);
+                MostrarMensaje("Categoria creada correctamente.", false);
+            }
+            CancelarFormulario();
+            await CargarCategorias();
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private async Task EliminarCategoria(int id)
+    {
+        try
+        {
+            await CategoriaService.EliminarCategoria(id);
+            MostrarMensaje("Categoria eliminada correctamente.", false);
+            await CargarCategorias();
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error al eliminar: {ex.Message}", true);
+        }
+    }
+
+    private void MostrarMensaje(string msg, bool error)
+    {
+        mensaje = msg;
+        esError = error;
+    }
+}

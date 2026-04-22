@@ -1,0 +1,317 @@
+@page "/ticket/{Id:int}"
+@inject TicketService TicketService
+@inject ComentarioService ComentarioService
+@inject CategoriaTicketService CategoriaService
+@inject NavigationManager Navigation
+
+<PageTitle>Ticket #@Id</PageTitle>
+
+<div class="mb-3">
+    <button class="btn btn-outline-secondary btn-sm" @onclick="Volver">
+        &larr; Volver a tickets
+    </button>
+</div>
+
+@if (cargando)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+    </div>
+}
+else if (ticket == null)
+{
+    <div class="alert alert-warning">
+        No se encontro el ticket #@Id.
+    </div>
+}
+else
+{
+    @if (mensaje != null)
+    {
+        <div class="alert @(esError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+            @mensaje
+            <button type="button" class="btn-close" @onclick="() => mensaje = null"></button>
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">
+                <span class="text-muted">#@ticket.Id</span> @ticket.Titulo
+            </h4>
+            <div>
+                <span class="badge @BadgeEstado(ticket.Estado) me-1">@ticket.Estado</span>
+                <span class="badge @BadgePrioridad(ticket.Prioridad)">@ticket.Prioridad</span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-8">
+                    <h6 class="text-muted text-uppercase small">Descripcion</h6>
+                    <p>@(string.IsNullOrWhiteSpace(ticket.Descripcion) ? "Sin descripcion" : ticket.Descripcion)</p>
+                </div>
+                <div class="col-md-4">
+                    <div class="mb-2">
+                        <h6 class="text-muted text-uppercase small">Categoria</h6>
+                        <span class="badge bg-light text-dark">@nombreCategoria</span>
+                    </div>
+                    <div class="mb-2">
+                        <h6 class="text-muted text-uppercase small">Fecha de creacion</h6>
+                        <span>@ticket.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</span>
+                    </div>
+                </div>
+            </div>
+
+            <hr />
+
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted">Estado</label>
+                    <select class="form-select form-select-sm" value="@ticket.Estado" @onchange="CambiarEstado">
+                        <option value="Abierto">Abierto</option>
+                        <option value="EnProgreso">En Progreso</option>
+                        <option value="Cerrado">Cerrado</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted">Prioridad</label>
+                    <select class="form-select form-select-sm" value="@ticket.Prioridad" @onchange="CambiarPrioridad">
+                        <option value="Baja">Baja</option>
+                        <option value="Media">Media</option>
+                        <option value="Alta">Alta</option>
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <button class="btn btn-sm btn-outline-danger" @onclick="EliminarTicket">
+                        Eliminar ticket
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Comentarios -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold">
+            Comentarios (@comentarios.Count)
+        </div>
+        <div class="card-body">
+            <!-- Formulario nuevo comentario -->
+            <div class="mb-4">
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <input type="text" class="form-control form-control-sm" placeholder="Tu nombre" @bind="nuevoAutor" />
+                    </div>
+                    <div class="col-md-7">
+                        <input type="text" class="form-control form-control-sm" placeholder="Escribe un comentario..." @bind="nuevoTexto" @onkeydown="OnKeyDown" />
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-primary btn-sm w-100" @onclick="AgregarComentario" disabled="@enviandoComentario">
+                            @if (enviandoComentario)
+                            {
+                                <span class="spinner-border spinner-border-sm"></span>
+                            }
+                            else
+                            {
+                                <span>Enviar</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            @if (!comentarios.Any())
+            {
+                <p class="text-muted text-center">No hay comentarios todavia.</p>
+            }
+            else
+            {
+                @foreach (var comentario in comentarios.OrderByDescending(c => c.Fecha))
+                {
+                    <div class="border rounded p-3 mb-2">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>@comentario.Autor</strong>
+                                <small class="text-muted ms-2">@comentario.Fecha.ToString("dd/MM/yyyy HH:mm")</small>
+                            </div>
+                            <button class="btn btn-sm btn-outline-danger py-0 px-1" @onclick="() => EliminarComentario(comentario.Id)">
+                                &times;
+                            </button>
+                        </div>
+                        <p class="mb-0 mt-1">@comentario.Texto</p>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Ticket? ticket;
+    private List<Comentario> comentarios = new();
+    private string nombreCategoria = "Sin categoria";
+    private bool cargando = true;
+    private string? mensaje;
+    private bool esError;
+
+    private string nuevoTexto = "";
+    private string nuevoAutor = "";
+    private bool enviandoComentario;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDatos();
+    }
+
+    private async Task CargarDatos()
+    {
+        try
+        {
+            cargando = true;
+            ticket = await TicketService.ObtenerTicketPorId(Id);
+            if (ticket != null)
+            {
+                comentarios = await ComentarioService.ObtenerComentariosPorTicket(Id);
+                var categoria = await CategoriaService.ObtenerCategoriaPorId(ticket.CategoriaId);
+                nombreCategoria = categoria?.Nombre ?? "Sin categoria";
+            }
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task CambiarEstado(ChangeEventArgs e)
+    {
+        if (ticket == null) return;
+        ticket.Estado = e.Value?.ToString() ?? "Abierto";
+        try
+        {
+            await TicketService.ActualizarTicket(ticket.Id, ticket);
+            MostrarMensaje("Estado actualizado.", false);
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+    }
+
+    private async Task CambiarPrioridad(ChangeEventArgs e)
+    {
+        if (ticket == null) return;
+        ticket.Prioridad = e.Value?.ToString() ?? "Media";
+        try
+        {
+            await TicketService.ActualizarTicket(ticket.Id, ticket);
+            MostrarMensaje("Prioridad actualizada.", false);
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+    }
+
+    private async Task AgregarComentario()
+    {
+        if (string.IsNullOrWhiteSpace(nuevoTexto) || string.IsNullOrWhiteSpace(nuevoAutor))
+        {
+            MostrarMensaje("Autor y texto son obligatorios.", true);
+            return;
+        }
+
+        enviandoComentario = true;
+        try
+        {
+            var comentario = new Comentario
+            {
+                TicketId = Id,
+                Texto = nuevoTexto,
+                Autor = nuevoAutor,
+                Fecha = DateTime.Now
+            };
+            await ComentarioService.CrearComentario(comentario);
+            nuevoTexto = "";
+            comentarios = await ComentarioService.ObtenerComentariosPorTicket(Id);
+            MostrarMensaje("Comentario agregado.", false);
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+        finally
+        {
+            enviandoComentario = false;
+        }
+    }
+
+    private async Task EliminarComentario(int id)
+    {
+        try
+        {
+            await ComentarioService.EliminarComentario(id);
+            comentarios = await ComentarioService.ObtenerComentariosPorTicket(Id);
+            MostrarMensaje("Comentario eliminado.", false);
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+    }
+
+    private async Task EliminarTicket()
+    {
+        try
+        {
+            await TicketService.EliminarTicket(Id);
+            Navigation.NavigateTo("/Tickets");
+        }
+        catch (Exception ex)
+        {
+            MostrarMensaje($"Error: {ex.Message}", true);
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AgregarComentario();
+        }
+    }
+
+    private void Volver()
+    {
+        Navigation.NavigateTo("/Tickets");
+    }
+
+    private string BadgeEstado(string estado) => estado switch
+    {
+        "Abierto" => "bg-success",
+        "EnProgreso" => "bg-warning text-dark",
+        "Cerrado" => "bg-secondary",
+        _ => "bg-primary"
+    };
+
+    private string BadgePrioridad(string prioridad) => prioridad switch
+    {
+        "Alta" => "bg-danger",
+        "Media" => "bg-warning text-dark",
+        "Baja" => "bg-info",
+        _ => "bg-primary"
+    };
+
+    private void MostrarMensaje(string msg, bool error)
+    {
+        mensaje = msg;
+        esError = error;
+    }
+}

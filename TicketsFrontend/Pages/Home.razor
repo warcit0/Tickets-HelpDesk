@@ -1,0 +1,225 @@
+@page "/"
+@inject TicketService TicketService
+@inject CategoriaTicketService CategoriaService
+@inject NavigationManager Navigation
+
+<PageTitle>Sistema de Tickets</PageTitle>
+
+<div class="mb-4">
+    <h1>Sistema de Tickets</h1>
+    <p class="text-muted">Panel de control - Resumen general del sistema</p>
+</div>
+
+@if (cargando)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+        <p class="mt-2 text-muted">Cargando datos...</p>
+    </div>
+}
+else if (error != null)
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>No se pudo conectar con el servidor.</strong> Asegurate de que la API este corriendo en <code>http://localhost:5197</code>.
+        <br /><small class="text-muted">@error</small>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body text-center">
+                    <div class="display-4 fw-bold text-primary">@totalTickets</div>
+                    <small class="text-muted text-uppercase">Total Tickets</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body text-center">
+                    <div class="display-4 fw-bold text-success">@ticketsAbiertos</div>
+                    <small class="text-muted text-uppercase">Abiertos</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body text-center">
+                    <div class="display-4 fw-bold text-warning">@ticketsEnProgreso</div>
+                    <small class="text-muted text-uppercase">En Progreso</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body text-center">
+                    <div class="display-4 fw-bold text-secondary">@ticketsCerrados</div>
+                    <small class="text-muted text-uppercase">Cerrados</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Por Prioridad</div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span>Alta</span>
+                        <span class="badge bg-danger rounded-pill">@ticketsPrioridadAlta</span>
+                    </div>
+                    <div class="progress mb-3" style="height: 8px;">
+                        <div class="progress-bar bg-danger" style="width: @PorcentajePrioridad(ticketsPrioridadAlta)%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span>Media</span>
+                        <span class="badge bg-warning text-dark rounded-pill">@ticketsPrioridadMedia</span>
+                    </div>
+                    <div class="progress mb-3" style="height: 8px;">
+                        <div class="progress-bar bg-warning" style="width: @PorcentajePrioridad(ticketsPrioridadMedia)%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span>Baja</span>
+                        <span class="badge bg-info rounded-pill">@ticketsPrioridadBaja</span>
+                    </div>
+                    <div class="progress" style="height: 8px;">
+                        <div class="progress-bar bg-info" style="width: @PorcentajePrioridad(ticketsPrioridadBaja)%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Por Categoria</div>
+                <div class="card-body">
+                    @if (categorias.Any())
+                    {
+                        @foreach (var cat in categorias)
+                        {
+                            var count = tickets.Count(t => t.CategoriaId == cat.Id);
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span>@cat.Nombre</span>
+                                <span class="badge bg-primary rounded-pill">@count</span>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-0">No hay categorias registradas.</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Tickets Recientes</span>
+            <a href="/Tickets" class="btn btn-sm btn-outline-primary">Ver todos</a>
+        </div>
+        <div class="card-body p-0">
+            @if (ticketsRecientes.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Titulo</th>
+                                <th>Estado</th>
+                                <th>Prioridad</th>
+                                <th>Fecha</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ticket in ticketsRecientes)
+                            {
+                                <tr style="cursor:pointer" @onclick="() => VerTicket(ticket.Id)">
+                                    <td><strong>#@ticket.Id</strong></td>
+                                    <td>@ticket.Titulo</td>
+                                    <td><span class="badge @BadgeEstado(ticket.Estado)">@ticket.Estado</span></td>
+                                    <td><span class="badge @BadgePrioridad(ticket.Prioridad)">@ticket.Prioridad</span></td>
+                                    <td>@ticket.FechaCreacion.ToString("dd/MM/yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="text-center py-4 text-muted">
+                    <p class="mb-1">No hay tickets registrados.</p>
+                    <a href="/Tickets" class="btn btn-primary btn-sm">Crear primer ticket</a>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<Ticket> tickets = new();
+    private List<CategoriaTicket> categorias = new();
+    private bool cargando = true;
+    private string? error;
+
+    private int totalTickets => tickets.Count;
+    private int ticketsAbiertos => tickets.Count(t => t.Estado == "Abierto");
+    private int ticketsEnProgreso => tickets.Count(t => t.Estado == "EnProgreso");
+    private int ticketsCerrados => tickets.Count(t => t.Estado == "Cerrado");
+    private int ticketsPrioridadAlta => tickets.Count(t => t.Prioridad == "Alta");
+    private int ticketsPrioridadMedia => tickets.Count(t => t.Prioridad == "Media");
+    private int ticketsPrioridadBaja => tickets.Count(t => t.Prioridad == "Baja");
+
+    private List<Ticket> ticketsRecientes => tickets
+        .OrderByDescending(t => t.FechaCreacion)
+        .Take(5)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            tickets = await TicketService.ObtenerTickets();
+            categorias = await CategoriaService.ObtenerCategorias();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private int PorcentajePrioridad(int count)
+    {
+        return totalTickets == 0 ? 0 : (int)((double)count / totalTickets * 100);
+    }
+
+    private string BadgeEstado(string estado) => estado switch
+    {
+        "Abierto" => "bg-success",
+        "EnProgreso" => "bg-warning text-dark",
+        "Cerrado" => "bg-secondary",
+        _ => "bg-primary"
+    };
+
+    private string BadgePrioridad(string prioridad) => prioridad switch
+    {
+        "Alta" => "bg-danger",
+        "Media" => "bg-warning text-dark",
+        "Baja" => "bg-info",
+        _ => "bg-primary"
+    };
+
+    private void VerTicket(int id)
+    {
+        Navigation.NavigateTo($"/ticket/{id}");
+    }
+}
